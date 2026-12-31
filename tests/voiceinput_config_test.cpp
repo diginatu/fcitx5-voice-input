@@ -36,6 +36,13 @@ int main() {
     assert(config.apiKey.value().empty());
     assert(config.prompt.value().empty());
 
+#ifdef VOICEINPUT_WITH_TINYASR
+    // Defaults: TinyASR local backend options.
+    assert(config.tinyAsrModelDir.value() == "/usr/share/tinyasr/models");
+    assert(config.tinyAsrLanguage.value() == TinyAsrLanguage::Auto);
+    assert(config.tinyAsrThreads.value() == 4);
+#endif
+
     // Defaults: history enabled, size 50.
     assert(config.historyEnabled.value() == true);
     assert(config.historySize.value() == 50);

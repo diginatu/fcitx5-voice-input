@@ -39,7 +39,7 @@ int main() {
     {
         RecognizerConfig cfg;
         cfg.endpoint = "http://localhost:9000/asr";
-        cfg.openAiCompatible = false;
+        cfg.backend = RecognizerBackend::WhisperAsrWebservice;
         cfg.model = "ignored";
         cfg.apiKey = "ignored";
         RequestSpec spec = buildRequestSpec(cfg);
@@ -53,7 +53,7 @@ int main() {
     {
         RecognizerConfig cfg;
         cfg.endpoint = "http://localhost:8000/v1/audio/transcriptions";
-        cfg.openAiCompatible = true;
+        cfg.backend = RecognizerBackend::OpenAICompatible;
         cfg.model = "Systran/faster-whisper-small";
         cfg.apiKey = "";
         RequestSpec spec = buildRequestSpec(cfg);
@@ -67,7 +67,7 @@ int main() {
     // OpenAI-compatible backend with a prompt set: send the prompt field.
     {
         RecognizerConfig cfg;
-        cfg.openAiCompatible = true;
+        cfg.backend = RecognizerBackend::OpenAICompatible;
         cfg.model = "whisper-1";
         cfg.prompt = "technical jargon, ACME Corp";
         RequestSpec spec = buildRequestSpec(cfg);
@@ -77,7 +77,7 @@ int main() {
     // Whisper backend ignores the prompt field even when set.
     {
         RecognizerConfig cfg;
-        cfg.openAiCompatible = false;
+        cfg.backend = RecognizerBackend::WhisperAsrWebservice;
         cfg.prompt = "ignored";
         RequestSpec spec = buildRequestSpec(cfg);
         expectBool(spec.sendPrompt, false, "whisper no prompt");
@@ -86,11 +86,38 @@ int main() {
     // OpenAI-compatible backend with an API key set.
     {
         RecognizerConfig cfg;
-        cfg.openAiCompatible = true;
+        cfg.backend = RecognizerBackend::OpenAICompatible;
         cfg.model = "whisper-1";
         cfg.apiKey = "sk-test";
         RequestSpec spec = buildRequestSpec(cfg);
         expectBool(spec.sendAuthHeader, true, "openai auth with key");
+    }
+
+    // Local TinyASR backend selects the language and model filename without
+    // touching fcitx or the TinyASR library.
+    {
+        expectEqual(tinyAsrLanguageFor(TinyAsrLanguageMode::English), "en",
+                    "tinyasr english");
+        expectEqual(tinyAsrLanguageFor(TinyAsrLanguageMode::Bengali), "bn",
+                    "tinyasr bengali");
+        expectEqual(tinyAsrLanguageFor(TinyAsrLanguageMode::Auto), "",
+                    "tinyasr auto needs detection");
+        expectEqual(tinyAsrLanguageFor(TinyAsrLanguageMode::Auto, "bn"),
+                    "bn", "tinyasr auto bn");
+        expectEqual(tinyAsrLanguageFor(TinyAsrLanguageMode::Auto, "en"),
+                    "en", "tinyasr auto en");
+        expectEqual(tinyAsrLanguageFor(TinyAsrLanguageMode::Auto, "ru"),
+                    "en", "tinyasr auto falls back to en");
+        expectEqual(expandTinyAsrModelDir("~/models", "/home/me"),
+                    "/home/me/models", "expand leading tilde slash");
+        expectEqual(expandTinyAsrModelDir("~", "/home/me"), "/home/me",
+                    "expand bare tilde");
+        expectEqual(expandTinyAsrModelDir("/abs/models", "/home/me"),
+                    "/abs/models", "absolute path unchanged");
+        expectEqual(expandTinyAsrModelDir("relative", "/home/me"),
+                    "relative", "relative path unchanged");
+        expectEqual(expandTinyAsrModelDir("~/models", ""), "~/models",
+                    "no HOME leaves path unchanged");
     }
 
     if (failures == 0) {

@@ -1,5 +1,9 @@
 #include "speech_recognizer.h"
 
+#ifdef VOICEINPUT_WITH_TINYASR
+#include "tiny_asr_backend.h"
+#endif
+
 #include <curl/curl.h>
 
 #include <mutex>
@@ -13,6 +17,14 @@ size_t writeCallback(char *ptr, size_t size, size_t nmemb, void *userdata) {
     response->append(ptr, size * nmemb);
     return size * nmemb;
 }
+#ifdef VOICEINPUT_WITH_TINYASR
+TinyAsrBackend &sharedTinyAsrBackend() {
+    // Intentionally leaked: detached worker threads may still be using the
+    // cached models while the process exits, so no static destruction.
+    static TinyAsrBackend *backend = new TinyAsrBackend();
+    return *backend;
+}
+#endif
 } // namespace
 
 SpeechRecognizer::SpeechRecognizer(RecognizerConfig config)
@@ -20,6 +32,28 @@ SpeechRecognizer::SpeechRecognizer(RecognizerConfig config)
 
 void SpeechRecognizer::transcribe(std::vector<uint8_t> wav, ResultCB onResult,
                                   ErrorCB onError) {
+    if (config_.backend == RecognizerBackend::TinyAsrLocal) {
+        std::thread([wav = std::move(wav), onResult = std::move(onResult),
+                     onError = std::move(onError),
+                     config = config_]() mutable {
+#ifdef VOICEINPUT_WITH_TINYASR
+            std::string err;
+            std::string text =
+                sharedTinyAsrBackend().transcribeWav(wav, config, err);
+            if (!err.empty()) {
+                onError(err);
+            } else {
+                onResult(text);
+            }
+#else
+            (void)wav;
+            (void)config;
+            onError("TinyASR support was not compiled in");
+#endif
+        }).detach();
+        return;
+    }
+
     std::call_once(curlInitFlag, []() { curl_global_init(CURL_GLOBAL_DEFAULT); });
 
     RequestSpec spec = buildRequestSpec(config_);

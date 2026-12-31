@@ -15,6 +15,13 @@ endif()
 
 target_link_libraries(voiceinput PRIVATE CURL::libcurl)
 
+if(VOICEINPUT_ENABLE_TINYASR)
+  target_sources(voiceinput PRIVATE tiny_asr_backend.cpp)
+  target_compile_definitions(voiceinput PRIVATE VOICEINPUT_WITH_TINYASR=1)
+  target_include_directories(voiceinput PRIVATE ${TINYASR_INCLUDE_DIR})
+  target_link_libraries(voiceinput PRIVATE ${TINYASR_LIBRARY} pthread dl m)
+endif()
+
 install(TARGETS voiceinput
   LIBRARY DESTINATION ${FCITX_INSTALL_ADDONDIR})
 

@@ -8,11 +8,31 @@
 
 #include <string>
 
-// Which speech-to-text HTTP API the configured endpoint speaks.
+// Which speech-to-text backend to use. TinyAsrLocal is only offered when the
+// addon was compiled with VOICEINPUT_ENABLE_TINYASR=ON.
+#ifdef VOICEINPUT_WITH_TINYASR
+enum class ApiFormat { WhisperAsrWebservice, OpenAICompatible, TinyAsrLocal };
+
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(ApiFormat, "Whisper ASR webservice",
+                                 "OpenAI-compatible (speaches/OpenAI)",
+                                 "TinyASR (local, offline)");
+#else
 enum class ApiFormat { WhisperAsrWebservice, OpenAICompatible };
 
 FCITX_CONFIG_ENUM_NAME_WITH_I18N(ApiFormat, "Whisper ASR webservice",
                                  "OpenAI-compatible (speaches/OpenAI)");
+#endif
+
+#ifdef VOICEINPUT_WITH_TINYASR
+enum class TinyAsrLanguage { Auto, English, Bengali };
+
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(TinyAsrLanguage, "Auto (detect)",
+                                 "English", "Bengali");
+
+#define VOICEINPUT_TINYASR_OPTIONS(...) __VA_ARGS__
+#else
+#define VOICEINPUT_TINYASR_OPTIONS(...)
+#endif
 
 FCITX_CONFIGURATION(
     VoiceInputConfig,
@@ -40,6 +60,17 @@ FCITX_CONFIGURATION(
         this, "ApiKey", "API key (OpenAI-compatible backends)", ""};
     fcitx::Option<std::string> prompt{
         this, "Prompt", "Prompt (OpenAI-compatible backends)", ""};
+    VOICEINPUT_TINYASR_OPTIONS(
+    fcitx::Option<std::string> tinyAsrModelDir{
+        this, "TinyAsrModelDir", "TinyASR model directory",
+        "/usr/share/tinyasr/models"};
+    fcitx::OptionWithAnnotation<TinyAsrLanguage,
+                                TinyAsrLanguageI18NAnnotation>
+        tinyAsrLanguage{this, "TinyAsrLanguage", "TinyASR language",
+                        TinyAsrLanguage::Auto};
+    fcitx::Option<int, fcitx::IntConstrain> tinyAsrThreads{
+        this, "TinyAsrThreads", "TinyASR worker threads", 4,
+        fcitx::IntConstrain(1, 8)};)
     fcitx::Option<bool> historyEnabled{
         this, "HistoryEnabled", "Save history for recovery", true};
     fcitx::Option<int, fcitx::IntConstrain> historySize{

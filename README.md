@@ -58,7 +58,7 @@ sudo apt install build-essential cmake ninja-build gettext pkg-config \
 
 ### Speech Recognition Server
 
-This module supports two HTTP speech-to-text backends, selected via the **API format** option (see **Configuration**):
+This module supports two HTTP speech-to-text backends and an optional local offline backend, selected via the **API format** option (see **Configuration**):
 
 **1. Whisper ASR webservice.** A [whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-webservice)-compatible server. By default it targets `http://localhost:9000/asr?output=txt&encode=false`:
 
@@ -75,6 +75,18 @@ docker run -d -p 9000:9000 --name whisper \
 **2. OpenAI-compatible (speaches / OpenAI).** Any server implementing the OpenAI `POST /v1/audio/transcriptions` API, such as [speaches](https://github.com/speaches-ai/speaches). Set **API format** to *OpenAI-compatible*, point **Endpoint** at e.g. `http://localhost:8000/v1/audio/transcriptions`, and set **Model** to a model the server has loaded (e.g. `Systran/faster-whisper-small`). If the server requires authentication, set **API key** (sent as `Authorization: Bearer <key>`). Optionally set a **Prompt** to bias the transcription (e.g. domain vocabulary or proper nouns); when non-empty it is sent as the `prompt` field. The addon sends the audio as multipart field `file`, includes the `model` field, and requests `response_format=text`.
 
 The endpoint, API format, model, API key, and prompt are all user-configurable (along with the activation and cancel keys); see **Configuration** below. Changes persist to `~/.config/fcitx5/conf/voiceinput.conf`.
+
+**3. TinyASR (local, offline).** [TinyASR](https://github.com/dkaraush/tinyasr) is a small CPU-only Zipformer ASR library with no server or network required. Build the addon with `-DVOICEINPUT_ENABLE_TINYASR=ON` and point CMake at a TinyASR build:
+```bash
+# from the TinyASR source checkout:
+cargo build --release --features c-api   # produces target/release/libtinyasr.a
+# build this addon:
+cmake -B build -G Ninja -DVOICEINPUT_ENABLE_TINYASR=ON -DTINYASR_ROOT=/path/to/tinyasr-checkout
+cmake --build build && ctest --test-dir build --output-on-failure
+```
+`TINYASR_ROOT` must contain `include/tinyasr.h` and `include/tinylid.h`; CMake looks for `lib/libtinyasr.a` first and falls back to the Cargo output `target/release/libtinyasr.a`.
+
+Set **API format** to *TinyASR (local, offline)* and **TinyASR model directory** to a folder containing `en-ru-uk.tzf`, `bn.tzf`, `silero_vad.onnx`, and `tinylid.bin` (from the TelegramMessenger/TinyASR model downloads). **TinyASR language** selects `Auto` (uses `tinylid` to choose English or Bangla per recording), `English`, or `Bengali`; **TinyASR worker threads** controls CPU threads. The model directory defaults to `/usr/share/tinyasr/models` for system installs; set it to your user path (e.g. `~/.local/share/tinyasr/models`) for local use.
 
 ## Directory Structure
 
@@ -195,11 +207,14 @@ The addon exposes the following user-configurable options, defined in `src/voice
 | --- | --- | --- |
 | `ActivationKey` | `F12` | Key (or list of keys) that toggles recording on and off. |
 | `CancelKey` | `Escape` | Key (or list of keys) that aborts an active recording. Has no effect once the WAV has been sent to the STT server. |
-| `ApiFormat` | `Whisper ASR webservice` | Which backend the endpoint speaks: `Whisper ASR webservice` or `OpenAI-compatible` (speaches/OpenAI). Determines the multipart field name and extra request fields. |
+| `ApiFormat` | `Whisper ASR webservice` | Backend: `Whisper ASR webservice`, `OpenAI-compatible` (speaches/OpenAI), or `TinyASR (local, offline)` when built with `VOICEINPUT_ENABLE_TINYASR=ON`. HTTP formats choose multipart fields; TinyASR uses the `TinyAsr*` options below. |
 | `Endpoint` | `http://localhost:9000/asr?output=txt&encode=false` | HTTP endpoint that receives the WAV as multipart/form-data. For the Whisper backend the audio field is `audio_file`; for the OpenAI-compatible backend it is `file`. Changing it rebuilds the in-process recognizer on save; in-flight requests keep using their original config. |
 | `Model` | `Systran/faster-whisper-small` | Model name sent to OpenAI-compatible backends (ignored by the Whisper backend). |
 | `ApiKey` | (empty) | When set, sent as `Authorization: Bearer <key>` to OpenAI-compatible backends. Leave empty if the server needs no auth. |
 | `Prompt` | (empty) | When set, sent as the `prompt` field to OpenAI-compatible backends to bias transcription (e.g. domain vocabulary, proper nouns). Ignored by the Whisper backend. |
+| `TinyAsrModelDir` | `/usr/share/tinyasr/models` | Directory holding TinyASR model files for the local backend (`en-ru-uk.tzf`, `bn.tzf`, `silero_vad.onnx`, `tinylid.bin`). |
+| `TinyAsrLanguage` | `Auto (detect)` | Language for the local TinyASR backend: `Auto` (tinylid detection), `English`, or `Bengali`. |
+| `TinyAsrThreads` | `4` | Worker threads for the local TinyASR backend (1–8). |
 | `HistoryEnabled` | `true` | Save history for recovery (see **History and Recovery** below). When off, nothing is written and the recovery hotkeys report "No history". |
 | `HistorySize` | `50` | Maximum number of history entries kept. Older entries are pruned when the count is exceeded. |
 | `RetryKey` | (unbound) | Re-transcribes the most recent failed recording through the current recognizer config. On success the transcript is committed and the saved audio is removed. |

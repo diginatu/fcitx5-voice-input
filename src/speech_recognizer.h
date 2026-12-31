@@ -5,17 +5,61 @@
 #include <string>
 #include <vector>
 
-// Configuration for a SpeechRecognizer: which endpoint to call and how to shape
+// Which recognition backend SpeechRecognizer uses.
+enum class RecognizerBackend { WhisperAsrWebservice, OpenAICompatible, TinyAsrLocal };
+
+// Language selection for the local TinyASR backend.
+enum class TinyAsrLanguageMode { Auto, English, Bengali };
+
+// Configuration for a SpeechRecognizer: which backend to call and how to shape
 // the request. The whisper-asr-webservice backend and the OpenAI-compatible
 // backend (e.g. speaches, OpenAI) differ in the multipart field name, the need
-// for a "model" field, and authentication.
+// for a "model" field, and authentication. The local TinyASR backend ignores
+// the HTTP fields and uses tinyAsr* below.
 struct RecognizerConfig {
+    RecognizerBackend backend = RecognizerBackend::WhisperAsrWebservice;
     std::string endpoint;
-    bool openAiCompatible = false;
     std::string model;
     std::string apiKey;
     std::string prompt;
+    std::string tinyAsrModelDir = "/usr/share/tinyasr/models";
+    TinyAsrLanguageMode tinyAsrLanguage = TinyAsrLanguageMode::Auto;
+    int tinyAsrThreads = 4;
 };
+
+// Expands a leading "~" or "~/" in a TinyASR model directory using `home`.
+inline std::string expandTinyAsrModelDir(const std::string &dir,
+                                         const std::string &home) {
+    if (home.empty()) {
+        return dir;
+    }
+    if (dir == "~") {
+        return home;
+    }
+    if (dir.rfind("~/", 0) == 0) {
+        return home + dir.substr(1);
+    }
+    return dir;
+}
+
+// Chooses the TinyASR language code ("en" or "bn") for a language mode.
+// In Auto mode, `detected` is the code returned by tinylid_detect; anything
+// other than "bn" maps to English. Returns empty when Auto got no detection.
+inline std::string tinyAsrLanguageFor(TinyAsrLanguageMode mode,
+                                      const std::string &detected = {}) {
+    switch (mode) {
+    case TinyAsrLanguageMode::English:
+        return "en";
+    case TinyAsrLanguageMode::Bengali:
+        return "bn";
+    case TinyAsrLanguageMode::Auto:
+        if (detected.empty()) {
+            return {};
+        }
+        return detected == "bn" ? "bn" : "en";
+    }
+    return {};
+}
 
 // Asynchronous speech-to-text client.
 //
@@ -53,7 +97,7 @@ struct RequestSpec {
 
 inline RequestSpec buildRequestSpec(const RecognizerConfig &cfg) {
     RequestSpec spec;
-    if (cfg.openAiCompatible) {
+    if (cfg.backend == RecognizerBackend::OpenAICompatible) {
         spec.fileFieldName = "file";
         spec.sendModel = true;
         spec.sendResponseFormatText = true;
