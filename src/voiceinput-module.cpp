@@ -37,10 +37,35 @@ namespace {
 std::unique_ptr<SpeechRecognizer> makeRecognizer(const VoiceInputConfig &config) {
   RecognizerConfig rc;
   rc.endpoint = config.endpoint.value();
-  rc.openAiCompatible = config.apiFormat.value() == ApiFormat::OpenAICompatible;
   rc.model = config.model.value();
   rc.apiKey = config.apiKey.value();
   rc.prompt = config.prompt.value();
+  switch (config.apiFormat.value()) {
+  case ApiFormat::WhisperAsrWebservice:
+    rc.backend = RecognizerBackend::WhisperAsrWebservice;
+    break;
+  case ApiFormat::OpenAICompatible:
+    rc.backend = RecognizerBackend::OpenAICompatible;
+    break;
+#ifdef VOICEINPUT_WITH_TINYASR
+  case ApiFormat::TinyAsrLocal:
+    rc.backend = RecognizerBackend::TinyAsrLocal;
+    rc.tinyAsrModelDir = config.tinyAsrModelDir.value();
+    rc.tinyAsrThreads = config.tinyAsrThreads.value();
+    switch (config.tinyAsrLanguage.value()) {
+    case TinyAsrLanguage::English:
+      rc.tinyAsrLanguage = TinyAsrLanguageMode::English;
+      break;
+    case TinyAsrLanguage::Bengali:
+      rc.tinyAsrLanguage = TinyAsrLanguageMode::Bengali;
+      break;
+    case TinyAsrLanguage::Auto:
+      rc.tinyAsrLanguage = TinyAsrLanguageMode::Auto;
+      break;
+    }
+    break;
+#endif
+  }
   return std::make_unique<SpeechRecognizer>(std::move(rc));
 }
 
